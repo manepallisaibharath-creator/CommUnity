@@ -1,0 +1,66 @@
+<?php
+session_start();
+if (!isset($_SESSION['user_id'])) header('Location: login.php');
+include 'config.php';
+
+$post_id = (int)$_GET['id'];
+$user_id = $_SESSION['user_id'];
+
+// Fetch post
+$post_stmt = $pdo->prepare("
+    SELECT p.*, u.username, c.name AS cat_name 
+    FROM posts p 
+    JOIN users u ON p.user_id = u.id 
+    JOIN categories c ON p.category_id = c.id 
+    WHERE p.id = ?
+");
+$post_stmt->execute([$post_id]);
+$post = $post_stmt->fetch();
+
+// Add comment if submitted
+if ($_POST && isset($_POST['comment'])) {
+    $content = trim($_POST['comment']);
+    $stmt = $pdo->prepare("INSERT INTO comments (post_id, user_id, content) VALUES (?, ?, ?)");
+    $stmt->execute([$post_id, $user_id, $content]);
+    header("Location: view_post.php?id=$post_id");
+}
+
+// Fetch comments
+$comm_stmt = $pdo->prepare("
+    SELECT c.*, u.username 
+    FROM comments c 
+    JOIN users u ON c.user_id = u.id 
+    WHERE c.post_id = ? 
+    ORDER BY c.created_at ASC
+");
+$comm_stmt->execute([$post_id]);
+$comments = $comm_stmt->fetchAll();
+?>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>View Post</title>
+    <style> .post { margin: 20px; } .comment { border-left: 3px solid #ccc; padding: 10px; margin: 10px 0; } </style>
+</head>
+<body>
+    <h2><?php echo htmlspecialchars($post['title']); ?></h2>
+    <p>By: <?php echo htmlspecialchars($post['username']); ?> in <?php echo htmlspecialchars($post['cat_name']); ?> - <?php echo $post['created_at']; ?></p>
+    <p><?php echo nl2br(htmlspecialchars($post['content'])); ?></p>
+    
+    <h3>Comments</h3>
+    <?php foreach ($comments as $comm): ?>
+        <div class="comment">
+            <strong><?php echo htmlspecialchars($comm['username']); ?>:</strong> <?php echo nl2br(htmlspecialchars($comm['content'])); ?> (<?php echo $comm['created_at']; ?>)
+        </div>
+    <?php endforeach; ?>
+    
+    <h4>Add Comment</h4>
+    <form method="POST">
+        <textarea name="comment" rows="4" placeholder="Your thoughts..." required></textarea><br>
+        <button type="submit">Comment</button>
+    </form>
+    <a href="dashboard.php">Back to Dashboard</a>
+</body>
+</html>
